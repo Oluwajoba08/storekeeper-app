@@ -7,3 +7,5 @@ export const productsTable = sqliteTable("products_table", {
   price: int().notNull(),
   productimage: text(),
 });
+
+export type Product = typeof productsTable.$inferSelect;

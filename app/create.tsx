@@ -1,45 +1,32 @@
+import * as schema from '@/db/schema';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
-import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import * as ImagePicker from 'expo-image-picker';
-import { Link } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import * as SQLite from 'expo-sqlite';
-import { useEffect, useState } from 'react';
-import { Alert, Button, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Link, router } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useState } from 'react';
+import { Alert, Button, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 import ImageViewer from '../components/ImageViewer';
 import { productsTable } from '../db/schema';
-import migrations from '../drizzle/migrations';
-
-SplashScreen.preventAutoHideAsync();
-
-const expo = SQLite.openDatabaseSync('db.db');
-
-const db = drizzle(expo);
 
 export default function Create() {
-  const { success, error } = useMigrations(db, migrations);
+  const db = useSQLiteContext();
+  const drizzleDb = drizzle(db, { schema });
   const [productName, setProductName] = useState("");
   const [productQuantity, setProductQuantity] = useState(0);
   const [productPrice, setProductPrice] = useState(0);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
 
-    useEffect(() => {
-        if (!success) {
-            console.log("Database migrations are still in progress...");
-        }
-    }, [success]);
-
     const pickImage = async () => {
-        const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
-            allowsEditing: true,
-            aspect: [4, 3],
-            quality: 1,
-        });
+      let result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 1,
+      });
 
-        if (!result.canceled) {
-            setSelectedImage(result.assets[0].uri);
-        }
+      if (!result.canceled) {
+        setSelectedImage(result.assets[0].uri);
+      }
     };
 
     const createProduct = async () => {
@@ -49,7 +36,7 @@ export default function Create() {
         }
 
         try {
-            await db.insert(productsTable).values([
+            await drizzleDb.insert(productsTable).values([
                 {
                     productname: productName,
                     price: productPrice,
@@ -62,27 +49,12 @@ export default function Create() {
             setProductPrice(0);
             setProductQuantity(0);
             setSelectedImage(null);
+            router.push('/');
         } catch (err) {
             console.error("Error creating product:", err);
             Alert.alert("Error", "Failed to create product.");
         }
     };
-
-    if (error) {
-        return (
-            <View>
-            <Text>Migration error: {error.message}</Text>
-            </View>
-        );
-    }
-
-    if (!success) {
-        return (
-            <View>
-            <Text>Migration is in progress...</Text>
-            </View>
-        );
-    }
 
   return (
     <ScrollView style={styles.container}>

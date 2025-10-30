@@ -1,50 +1,28 @@
+import * as schema from '@/db/schema';
+import { Product } from '@/db/schema';
 import { Ionicons } from '@expo/vector-icons';
-import { drizzle } from 'drizzle-orm/expo-sqlite';
-import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
+import { drizzle, useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { Link } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import * as SQLite from 'expo-sqlite';
+import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { productsTable } from '../db/schema';
-import migrations from '../drizzle/migrations';
-
-SplashScreen.preventAutoHideAsync();
-
-const expo = SQLite.openDatabaseSync('db.db');
-
-const db = drizzle(expo);
 
 export default function Index() {
-  const { success, error } = useMigrations(db, migrations);
-  const [items, setItems] = useState<typeof productsTable.$inferSelect[] | null>(null);
+  const db = useSQLiteContext();
+  const drizzleDb = drizzle(db, { schema });
+  const [products, setProducts] = useState<Product[] | null>(null);
 
   useEffect(() => {
-    if (!success) return;
+    const load = async () => {
+      const { data } = useLiveQuery(
+        drizzleDb.query.productsTable.findMany()
+      )
+      setProducts(data);
+    }
+    load();
+  }, []);
 
-    (async () => {
-      const users = await db.select().from(productsTable);
-      setItems(users);
-    })();
-  }, [success]);
-
-  if (error) {
-    return (
-      <View>
-        <Text>Migration error: {error.message}</Text>
-      </View>
-    );
-  }
-
-  if (!success) {
-    return (
-      <View>
-        <Text>Migration is in progress...</Text>
-      </View>
-    );
-  }
-
-  if (items === null || items.length === 0) {
+  if (products === null || products.length === 0) {
     return (
       <View style={styles.emptyContainer}>
         <Ionicons name='list' size={30} color={"#0b0ea3ff"} />
@@ -56,8 +34,8 @@ export default function Index() {
 
   return (
     <ScrollView style={styles.container}>
-      {items.map((item) => (
-        <Text key={item.id}>{item.productname}</Text>
+      {products?.map((product) => (
+        <Text key={product.id}>{product.productname}</Text>
       ))}
     </ScrollView>
   );

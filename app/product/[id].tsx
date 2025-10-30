@@ -1,74 +1,47 @@
-import { FontAwesome } from '@expo/vector-icons';
+import * as schema from '@/db/schema';
+import { Product, productsTable } from '@/db/schema';
+import { Ionicons } from '@expo/vector-icons';
 import { eq } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/expo-sqlite';
-import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
+import { drizzle, useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { Image } from 'expo-image';
 import { Link, router, useLocalSearchParams } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import * as SQLite from 'expo-sqlite';
+import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { Alert, Button, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { productsTable } from '../../db/schema';
-import migrations from '../../drizzle/migrations';
-
-SplashScreen.preventAutoHideAsync();
-
-const expo = SQLite.openDatabaseSync('db.db');
-
-const db = drizzle(expo);
 
 export default function Create() {
   const { id } = useLocalSearchParams()
-  const { success, error } = useMigrations(db, migrations);
-  const [item, setItem] = useState<typeof productsTable.$inferSelect | null>(null);
+  const db = useSQLiteContext();
+  const drizzleDb = drizzle(db, { schema });
+  const [product, setProduct] = useState<Product | undefined>(undefined);
 
     const deleteProduct = async () => {
-        try {
-            await db.delete(productsTable).where(eq(productsTable.id, Number(id)));
-            Alert.alert("Success", "Product deleted successfully!");
-            router.push('/'); // Redirect to home after deletion
-        } catch (err) {
-            console.error("Error deleting product:", err);
-            Alert.alert("Error", "Failed to delete product.");
-        }
+      try {
+        drizzleDb.delete(productsTable).where(eq(productsTable.id, Number(id)))
+        Alert.alert("Success", "Product deleted successfully!");
+        router.push('/'); 
+      } catch (err) {
+        console.error("Error deleting product:", err);
+        Alert.alert("Error", "Failed to delete product.");
+      }
     }
 
   useEffect(() => {
-    if (!success) return;
+    const load = async () => {
+      const { data } = useLiveQuery(
+        drizzleDb.query.productsTable.findFirst({
+          where: eq(productsTable.id, Number(id))
+        })
+      )
+      setProduct(data);
+    }
+    load();
+  }, [id]);
 
-    (async () => {
-        try{
-            const [product] = await db
-                .select()
-                .from(productsTable)
-                .where(eq(productsTable.id, Number(id)));
-                setItem(product);
-        } catch (err) {
-            console.error("Error fetching product:", err);
-        }
-    })();
-  }, [success, id]);
-
-  if (error) {
-    return (
-      <View>
-        <Text>Migration error: {error.message}</Text>
-      </View>
-    );
-  }
-
-  if (!success) {
-    return (
-      <View>
-        <Text>Migration is in progress...</Text>
-      </View>
-    );
-  }
-
-  if (!item) {
+  if (!product) {
     return (
       <View style={styles.emptyContainer}>
-        <FontAwesome name='list' size={30} color={"#0b0ea3ff"} />
+        <Ionicons name='list' size={30} color={"#0b0ea3ff"} />
         <Text>Product not found.</Text>
         <Link href={"/"} style={styles.linkButton}>Go back</Link>
       </View>
@@ -77,16 +50,16 @@ export default function Create() {
 
   return (
     <ScrollView style={styles.container}>
-        <View>
-            <Image source={item.productimage} style={styles.productImage} />
-            <Text style={{ fontSize: 40, fontWeight: 'bold' }}>{item.productname}</Text>
-            <Text style={{ fontSize: 32, fontWeight: 'bold' }}>${item.price}</Text>
-            <Text style={{ fontWeight: 'bold' }}>Quantity: {item.quantity}</Text>
-        </View>
-        <View>
-            <Button title='Edit' onPress={() => router.push(`/product/edit/${item.id}`)} {...styles.tabButton} />
-            <Button title='Delete' onPress={() => deleteProduct} {...styles.tabButton} />
-        </View>
+      <View>
+        <Image source={product.productimage} style={styles.productImage} />
+        <Text style={{ fontSize: 40, fontWeight: 'bold' }}>{product.productname}</Text>
+        <Text style={{ fontSize: 32, fontWeight: 'bold' }}>${product.price}</Text>
+        <Text style={{ fontWeight: 'bold' }}>Quantity: {product.quantity}</Text>
+      </View>
+      <View>
+        <Button title='Edit' onPress={() => router.push(`/product/edit/${product.id}`)} {...styles.tabButton} />
+        <Button title='Delete' onPress={() => deleteProduct} {...styles.tabButton} />
+      </View>
     </ScrollView>
   );
 }
